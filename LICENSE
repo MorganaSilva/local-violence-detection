@@ -1,17 +1,31 @@
-MIT License
+Study and Non-Commercial Use License
 
 Copyright (c) 2026 Morgana Silva Prado
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. What you can do
+You may use, copy, modify and share this software, free of charge, only for
+study, teaching and academic research, and only for non-commercial purposes.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. What you cannot do
+Commercial use is not allowed without written permission from the copyright
+holder. Commercial use includes selling the software, using it in a paid
+product or service, and using it in the operations of a company.
 
+3. Conditions
+Copies and modified versions must keep this license and the copyright notice,
+follow the same restrictions, and say what was changed.
+
+4. Third-party material
+This license covers only the work of the copyright holder. It does not cover,
+and gives no rights over:
+- the first versions of this repository, which had code from
+  https://github.com/sukhitashvili/violence-detection that belongs to its author;
+- models/movement.npz, which also follows the terms described in
+  models/README.md;
+- the libraries, models and datasets used by this project, which have their
+  own licenses.
+
+5. No warranty
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE

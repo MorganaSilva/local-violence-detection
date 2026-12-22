@@ -98,17 +98,23 @@ class Recording(unittest.TestCase):
             purge_expired(self.dir, 0)
 
 
-class FakeModel:
-    def __init__(self, violent=False, detector="labels", path=""):
-        self.label = SETTINGS["label-settings"]["labels"][0 if violent else 1]
-        self.settings = {**SETTINGS, "detector-settings": {
-            "detector": detector, "movement-model": path, "movement-threshold": 0.7}}
+class FakeEncoder:
+    #labels: the image matches the first or the second text / movement: only the brightness
+    def __init__(self, violent=None):
+        self.violent = violent
 
-    def predict(self, image):
-        return {"label": self.label, "confidence": 1.0}
+    def texts(self, sentences):
+        return np.eye(len(sentences))
 
-    def encode(self, images):
-        return np.array([[image.mean() / 255] for image in images])
+    def images(self, frames):
+        if self.violent is None:
+            return np.array([[frame.mean() / 255] for frame in frames])
+        return np.tile([1.0, 0.0] if self.violent else [0.0, 1.0], (len(frames), 1))
+
+
+def options(detector="labels", path=""):
+    return {**SETTINGS, "detector-settings": {
+        "detector": detector, "movement-model": path, "movement-threshold": 0.7}}
 
 
 class Monitoring(unittest.TestCase):
@@ -125,23 +131,29 @@ class Monitoring(unittest.TestCase):
         np.savez(self.path, mean=[0, 0], scale=[1, 1], weights=[100, 0], bias=-5, fps=10, frames=5)
 
     def movement(self):
-        return Monitor(FakeModel(detector="movement", path=self.path))
+        return Monitor(FakeEncoder(), options("movement", self.path))
 
     def test_alerts_on_the_eighth_vote(self):
-        monitor = Monitor(FakeModel(True))
+        monitor = Monitor(FakeEncoder(True), options())
         fired = [monitor.process(self.scene, i)["triggered"] for i in range(8)]
         self.assertEqual(fired, [False] * 7 + [True])
 
     def test_normal_scene_never_alerts(self):
-        for monitor in (Monitor(FakeModel(False)), self.movement()):
+        for monitor in (Monitor(FakeEncoder(False), options()), self.movement()):
             self.assertFalse(any(monitor.process(self.scene, i / 10)["triggered"] for i in range(30)))
 
     def test_covered_camera_clears_votes(self):
-        monitor = Monitor(FakeModel(True))
+        monitor = Monitor(FakeEncoder(True), options())
         for i in range(7):
             monitor.process(self.scene, i)
         self.assertEqual(monitor.process(self.black, 8)["state"], "obstructed")
         self.assertEqual(monitor.process(self.scene, 9)["votes"], 1)
+
+    def test_low_similarity_uses_the_default_label(self):
+        encoder = FakeEncoder(True)
+        encoder.images = lambda frames: np.array([[0.2, 0.1]])  #below the limit of 0.225
+        out = Monitor(encoder, options()).process(self.scene, 0)
+        self.assertEqual((out["text"], out["violence"]), ("Pred: non-violence", False))
 
     def test_movement_alerts_when_the_scene_changes(self):
         monitor = self.movement()
@@ -162,11 +174,17 @@ class Monitoring(unittest.TestCase):
         monitor.process(self.black, 0.8)
         self.assertEqual(monitor.process(self.scene, 0.9)["state"], "starting")
 
+    def test_model_in_the_repository_opens(self):
+        path = ROOT / SETTINGS["detector-settings"]["movement-model"]
+        detector = MovementDetector(FakeEncoder(), options("movement", path))
+        clip = np.random.default_rng(0).normal(size=(detector.features.maxlen, 512))
+        self.assertTrue(0 <= detector.score(clip) <= 1)
+
     def test_bad_settings_stop_at_startup(self):
         with self.assertRaises(FileNotFoundError):
-            Monitor(FakeModel(detector="movement", path="nothing.npz"))
+            Monitor(FakeEncoder(), options("movement", "nothing.npz"))
         with self.assertRaises(ValueError):
-            Monitor(FakeModel(detector="moviment"))
+            Monitor(FakeEncoder(), options("moviment"))
 
 
 class FakeCamera:
@@ -194,16 +212,17 @@ class FakeCamera:
 class CameraPrivacy(unittest.TestCase):
     def run_webcam(self, *args, camera=None, key=-1, visible=1.0, minutes=0):
         camera = camera or FakeCamera()
-        settings = {**FakeModel().settings, "camera-settings": {"min-contrast": 5, "max-minutes": minutes}}
+        settings = {**options(), "camera-settings": {"min-contrast": 5, "max-minutes": minutes}}
         clock = iter(range(10**6))
         fake = types.ModuleType("model")
-        fake.Model = lambda: mock.Mock(settings=settings, predict=FakeModel(False).predict)
+        fake.ClipEncoder = lambda name, device: FakeEncoder(False)
         shown = []
         with mock.patch.dict(sys.modules, {"model": fake}):
             sys.modules.pop("webcam", None)
             import webcam
         with mock.patch.object(sys, "argv", ["webcam.py", *args]), \
                 mock.patch.object(webcam, "purge"), \
+                mock.patch.object(webcam, "load_settings", lambda: settings), \
                 mock.patch.object(webcam.time, "time", lambda: next(clock)), \
                 mock.patch.object(cv2, "VideoCapture", lambda index: camera), \
                 mock.patch.object(cv2, "imshow", lambda name, image: shown.append(image)), \
@@ -297,7 +316,7 @@ class Training(unittest.TestCase):
             path = Path(tmp) / "m.npz"
             np.savez(path, mean=scaler.mean_, scale=scaler.scale_, weights=model.coef_[0],
                      bias=model.intercept_[0], fps=12, frames=6)
-            detector = MovementDetector(FakeModel(path=path))
+            detector = MovementDetector(FakeEncoder(), options("movement", path))
         self.assertAlmostEqual(detector.score(clips[5]), trained.predict_proba(x[5:6])[0, 1])
 
     def test_detected_at(self):

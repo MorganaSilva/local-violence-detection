@@ -20,7 +20,7 @@ label-settings:
 detector-settings:
   #'movement' = trained model (train.py), 'labels' = compares each frame with the labels above
   detector: 'movement'
-  movement-model: './data/bus-violence/movement.npz'
+  movement-model: './models/movement.npz'
   #too many false alerts: increase to 0.8 / missing fights: decrease to 0.6
   movement-threshold: 0.7
 

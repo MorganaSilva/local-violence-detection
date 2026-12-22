@@ -4,8 +4,8 @@ from pathlib import Path
 
 import cv2
 
-from detection import Monitor
-from model import Model
+from detection import Monitor, load_settings
+from model import ClipEncoder
 from recording import Recorder, anonymize, purge_expired
 
 #settings optimized for WEBCAM C922
@@ -55,12 +55,14 @@ def main():
                     help="Show the real image in the window (default: pixelated)")
     args = ap.parse_args()
 
-    model = Model()
-    monitor = Monitor(model)
-    max_minutes = model.settings["camera-settings"]["max-minutes"]
+    settings = load_settings()
+    clip_settings = settings["model-settings"]
+    encoder = ClipEncoder(clip_settings["model-name"], clip_settings["device"])
+    monitor = Monitor(encoder, settings)
+    max_minutes = settings["camera-settings"]["max-minutes"]
     if max_minutes < 0:
         raise ValueError("max-minutes must be 0 (no limit) or more")
-    rec_settings = model.settings["recording-settings"]
+    rec_settings = settings["recording-settings"]
     rec_dir = Path(rec_settings["directory"])
     retention_days = rec_settings["retention-days"]
 

@@ -9,12 +9,12 @@ from pathlib import Path
 
 import cv2
 
-from detection import Monitor
+from detection import Monitor, load_settings
 
 VIDEO_TYPES = {".mp4", ".avi", ".mov", ".mkv"}
 FIELDS = ["clip", "violent", "seconds", "frames", "obstructed", "alerts", "first_alert", "ms_per_frame"]
 
-worker_model = None
+worker_encoder = None
 
 
 def list_clips(folder: Path) -> list:
@@ -80,16 +80,17 @@ def run_clip(monitor: Monitor, path: Path, violent: bool) -> dict:
 
 
 def start_worker(threads: int):
-    global worker_model
+    global worker_encoder
     import torch
-    from model import Model
+    from model import ClipEncoder
     torch.set_num_threads(threads)
     cv2.setNumThreads(1)
-    worker_model = Model()
+    options = load_settings()["model-settings"]
+    worker_encoder = ClipEncoder(options["model-name"], options["device"])
 
 
 def run_job(job: tuple) -> dict:
-    return run_clip(Monitor(worker_model), *job)
+    return run_clip(Monitor(worker_encoder, load_settings()), *job)
 
 
 def summarize(results: list) -> dict:

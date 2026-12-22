@@ -3,8 +3,14 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import yaml
 
 DEFAULT_ALERT_LABELS = ("violence",)
+
+
+def load_settings(path: str = "./settings.yaml") -> dict:
+    with open(path, encoding="utf-8") as file:
+        return yaml.safe_load(file)
 
 
 def label_name(label: str) -> str:
@@ -51,25 +57,32 @@ class LabelDetector:
     #first version: compares each frame with the texts in settings.yaml
     fps = 15
 
-    def __init__(self, model):
-        self.model = model
-        self.alert_names = load_alert_names(model.settings["label-settings"])
+    def __init__(self, encoder, settings: dict):
+        self.encoder = encoder
+        options = settings["label-settings"]
+        self.alert_names = load_alert_names(options)
+        self.labels, self.default = options["labels"], options["default-label"]
+        self.threshold = settings["model-settings"]["prediction-threshold"]
+        #clip was trained with photo captions, so a caption works better than loose words
+        self.captions = encoder.texts([f"a photo of {label}" for label in self.labels])
 
     def reset(self):
         pass
 
     def check(self, frame: np.ndarray, now: float) -> dict:
-        label = self.model.predict(image=prepare(frame))["label"]
+        similarity = self.captions @ self.encoder.images([prepare(frame)])[0]
+        best = int(similarity.argmax())
+        label = self.labels[best] if similarity[best] >= self.threshold else self.default
         return {"state": "ok", "text": f"Pred: {label_name(label)}",
                 "violence": is_alert_label(label, self.alert_names)}
 
 
 class MovementDetector:
     #trained with train.py: looks at the last frames together
-    def __init__(self, model):
-        self.model = model
-        settings = model.settings["detector-settings"]
-        path = Path(settings["movement-model"])
+    def __init__(self, encoder, settings: dict):
+        self.encoder = encoder
+        options = settings["detector-settings"]
+        path = Path(options["movement-model"])
         if not path.is_file():
             raise FileNotFoundError(
                 f"{path} not found. Train it (see README) or use detector: 'labels' in settings.yaml")
@@ -77,7 +90,7 @@ class MovementDetector:
             self.mean, self.scale = saved["mean"], saved["scale"]
             self.weights, self.bias = saved["weights"], float(saved["bias"])
             self.fps, frames = float(saved["fps"]), int(saved["frames"])
-        self.threshold = settings["movement-threshold"]
+        self.threshold = options["movement-threshold"]
         self.features = deque(maxlen=frames)
         self.times = deque(maxlen=frames)
 
@@ -90,7 +103,7 @@ class MovementDetector:
         return float(1 / (1 + np.exp(-value)))
 
     def check(self, frame: np.ndarray, now: float) -> dict:
-        self.features.append(self.model.encode([prepare(frame)])[0])
+        self.features.append(self.encoder.images([prepare(frame)])[0])
         self.times.append(now)
         if len(self.features) < self.features.maxlen:
             return {"state": "starting", "text": "Starting...", "violence": False}
@@ -109,13 +122,13 @@ DETECTORS = {"labels": LabelDetector, "movement": MovementDetector}
 
 class Monitor:
     #same rules for the webcam and for evaluate.py
-    def __init__(self, model):
-        name = model.settings["detector-settings"]["detector"]
+    def __init__(self, encoder, settings: dict):
+        name = settings["detector-settings"]["detector"]
         if name not in DETECTORS:
             raise ValueError(f"detector must be one of {sorted(DETECTORS)}, not {name!r}")
-        self.detector = DETECTORS[name](model)
+        self.detector = DETECTORS[name](encoder, settings)
         self.fps = self.detector.fps
-        self.min_contrast = model.settings["camera-settings"]["min-contrast"]
+        self.min_contrast = settings["camera-settings"]["min-contrast"]
         #smoothing window(janela de suavização)
         self.hist = deque(maxlen=12)
 

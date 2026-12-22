@@ -5,9 +5,9 @@ import cv2
 import numpy as np
 import torch
 
-from detection import prepare
+from detection import load_settings, prepare
 from evaluate import list_clips
-from model import Model
+from model import ClipEncoder
 
 
 def read_frames(path: Path, fps: float) -> tuple:
@@ -42,11 +42,12 @@ def main():
 
     torch.set_num_threads(args.threads)
     cv2.setNumThreads(1)
-    model = Model()
+    options = load_settings()["model-settings"]
+    encoder = ClipEncoder(options["model-name"], options["device"])
     features, names, lengths, sizes = [], [], [], []
     for path in list_clips(args.folder)[part - 1::parts]:
         frames, total = read_frames(path, args.fps)
-        features.append(model.encode(frames))
+        features.append(encoder.images(frames))
         names.append(path.relative_to(args.folder).as_posix())
         lengths.append(len(frames))
         sizes.append((total, *frames[0].shape[:2]))

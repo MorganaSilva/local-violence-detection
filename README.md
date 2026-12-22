@@ -6,6 +6,7 @@
 - [Privacy](#privacy)
 - [Results](#results)
 - [Further Work](#work)
+- [License and Credits](#license)
 
 ---
 
@@ -43,7 +44,7 @@ pip install -r requirements.txt
 ---
 
 ### 3. Run real-time detection
-To start the detection pipeline using your webcam (train the model first, see [step 5](#5-train-the-movement-classifier-experimental)):
+To start the detection pipeline using your webcam:
 ```bash
 python webcam.py
 ```
@@ -79,12 +80,12 @@ It shows how many violent clips were detected, how many normal clips raised an a
 ### 5. Train the movement classifier (experimental)
 A single frame can't tell a fight from a hug, so this uses how the scene **changes** over time. This is what `webcam.py` uses by default (`detector: 'movement'` in `settings.yaml`).
 
-The trained file is not in the repository. Train it with the steps below, or set `detector: 'labels'` to use the first version.
+The trained file is in `models/`, for **non-commercial use** (see [models/README.md](models/README.md)). You only need the steps below to train it again. To use the first version, set `detector: 'labels'`.
 
 Download [Bus Violence](https://zenodo.org/records/7044203) (Ciampi et al., 2022, non-commercial use, recorded with actors), extract it to `data/bus-violence/clips` and run:
 ```bash
 python extract_features.py data/bus-violence/clips data/bus-violence/features.npz
-python train.py data/bus-violence/features.npz --save data/bus-violence/movement.npz
+python train.py data/bus-violence/features.npz --save models/movement.npz
 ```
 
 Results on 1,400 clips, each camera tested by a model that never saw it:
@@ -98,19 +99,30 @@ It still gives **many false alerts**: in a 59 s video of a fire, with people run
 
 ---
 
-### 6. Use the model in your own code
-You can also import the model into your Python scripts for static image processing:
+### 6. Use it in your own code
+Run the same detector of the webcam on any video:
 
 ```python
-from model import Model
 import cv2
+from detection import Monitor, load_settings
+from model import ClipEncoder
 
-model = Model()
-image = cv2.imread('./your_image.jpg')
-image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+monitor = Monitor(ClipEncoder(), load_settings())
+video = cv2.VideoCapture("my-video.mp4")
+fps = video.get(cv2.CAP_PROP_FPS)
+next_time = index = 0
 
-result = model.predict(image=image)
-print('Prediction:', result['label'], '| Confidence:', result['confidence'])
+while True:
+    ok, frame = video.read()
+    if not ok:
+        break
+    now = index / fps
+    index += 1
+    if now >= next_time:
+        next_time += 1 / monitor.fps
+        result = monitor.process(frame, now)
+        if result["triggered"]:
+            print(f"{now:.1f}s", result["text"])
 ```
 
 ---
@@ -155,3 +167,13 @@ Planned improvements for future iterations:
 - Web-based monitoring interface for real-time alerts.
 
 ---
+
+<a name="license"/>
+
+# License and Credits
+
+This project is for **study and research only. Commercial use is not allowed** without written permission. See [LICENSE](LICENSE).
+
+- This project started from [sukhitashvili/violence-detection](https://github.com/sukhitashvili/violence-detection), which had the idea of using CLIP for this. The code was rewritten since then.
+- [CLIP](https://github.com/openai/CLIP), from OpenAI.
+- [Bus Violence](https://doi.org/10.5281/zenodo.7044203) dataset, Ciampi et al., 2022.
