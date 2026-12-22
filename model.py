@@ -7,16 +7,25 @@ import yaml
 from PIL import Image
 
 
+def pick_device(name: str) -> str:
+    if name != 'auto':
+        return name
+    if torch.cuda.is_available():
+        return 'cuda'
+    return 'mps' if torch.backends.mps.is_available() else 'cpu'
+
+
 class Model:
     def __init__(self, settings_path: str = './settings.yaml'):
         with open(settings_path, "r") as file:
             self.settings = yaml.safe_load(file)
 
-        self.device = self.settings['model-settings']['device']
+        self.device = pick_device(self.settings['model-settings']['device'])
         self.model_name = self.settings['model-settings']['model-name']
         self.threshold = self.settings['model-settings']['prediction-threshold']
-        self.model, self.preprocess = clip.load(self.model_name,
-                                                device=self.device)
+        #load on cpu first: keeps float32, so every device gives the same result
+        self.model, self.preprocess = clip.load(self.model_name, device='cpu')
+        self.model = self.model.to(self.device)
         self.labels = self.settings['label-settings']['labels']
         self.labels_ = []
         for label in self.labels:
@@ -89,6 +98,13 @@ class Model:
         }
 
         return prediction
+
+    @torch.no_grad()
+    def encode(self, images: list) -> np.ndarray:
+        #one normalized vector per RGB image
+        batch = torch.cat([self.transform_image(image) for image in images])
+        out = torch.cat([self.model.encode_image(b) for b in batch.split(32)])
+        return (out / out.norm(dim=-1, keepdim=True)).cpu().numpy().astype(np.float32)
 
     @staticmethod
     def plot_image(image: np.array, title_text: str):

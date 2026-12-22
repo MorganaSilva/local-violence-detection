@@ -1,13 +1,12 @@
 import argparse
 import time
-from collections import deque
 from pathlib import Path
 
 import cv2
 
-from detection import is_alert_label, is_obstructed, label_name, load_alert_names
+from detection import Monitor
 from model import Model
-from recording import Recorder, purge_expired
+from recording import Recorder, anonymize, purge_expired
 
 #settings optimized for WEBCAM C922
 FRAME_WIDTH = 1280
@@ -15,6 +14,7 @@ FRAME_HEIGHT = 720
 FRAME_FPS = 15
 
 PURGE_INTERVAL_SECONDS = 3600
+WINDOW = "Violence Detection"
 
 RED = (0, 0, 255)
 GREEN = (0, 200, 0)
@@ -32,6 +32,13 @@ def draw_overlay(image, title: str, status: str, color: tuple, border: bool):
         cv2.rectangle(image, (0, 0), (w - 1, h - 1), color, 8)
 
 
+def window_closed() -> bool:
+    try:
+        return cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1
+    except cv2.error:  #on mac it raises an error when the window is gone
+        return True
+
+
 def purge(directory: Path, retention_days: float):
     for path in purge_expired(directory, retention_days):
         print(f"Expired recording deleted: {path}")
@@ -44,11 +51,15 @@ def main():
                     help="Deprecated, has no effect: alerts now follow alert-labels in settings.yaml")
     ap.add_argument("--record", action="store_true",
                     help="Save anonymised video to the directory set in settings.yaml")
+    ap.add_argument("--show-original", action="store_true",
+                    help="Show the real image in the window (default: pixelated)")
     args = ap.parse_args()
 
     model = Model()
-    alert_names = load_alert_names(model.settings["label-settings"])
-    min_contrast = model.settings["camera-settings"]["min-contrast"]
+    monitor = Monitor(model)
+    max_minutes = model.settings["camera-settings"]["max-minutes"]
+    if max_minutes < 0:
+        raise ValueError("max-minutes must be 0 (no limit) or more")
     rec_settings = model.settings["recording-settings"]
     rec_dir = Path(rec_settings["directory"])
     retention_days = rec_settings["retention-days"]
@@ -58,64 +69,63 @@ def main():
     last_purge = time.time()
 
     print(f"Starting camera {args.camera} in {FRAME_WIDTH}x{FRAME_HEIGHT} @ {FRAME_FPS}fps")
+    recorder = Recorder(rec_dir, monitor.fps) if args.record else None
     cap = cv2.VideoCapture(args.camera)
-    if not cap.isOpened():
-        raise RuntimeError(f"Unable to open camera {args.camera}")
 
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
-    cap.set(cv2.CAP_PROP_FPS, FRAME_FPS)
+    next_time = 0.0
 
-    recorder = Recorder(rec_dir, FRAME_FPS) if args.record else None
-
-    #smoothing window(janela de suavização)
-    hist = deque(maxlen=12)
-    last_time = 0.0
-
+    #everything after opening the camera stays in the try, so it is always turned off
     try:
+        if not cap.isOpened():
+            raise RuntimeError(f"Unable to open camera {args.camera}")
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, FRAME_WIDTH)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, FRAME_HEIGHT)
+        cap.set(cv2.CAP_PROP_FPS, FRAME_FPS)
+        started = time.time()
+        print("CAMERA ON - press q or close the window to turn it off")
+
         while True:
             ok, frame = cap.read()
             if not ok:
                 break
 
             now = time.time()
-            if (now - last_time) < (1.0 / FRAME_FPS):
+            if max_minutes and now - started >= max_minutes * 60:
+                print(f"Time limit reached ({max_minutes} min)")
+                break
+            if now < next_time:
                 continue
-            last_time = now
+            #keeps the average fps right even if the camera has another fps
+            next_time = max(next_time + 1.0 / monitor.fps, now - 1.0 / monitor.fps)
 
             if now - last_purge >= PURGE_INTERVAL_SECONDS:
                 purge(rec_dir, retention_days)
                 last_purge = now
 
-            if is_obstructed(frame, min_contrast):
-                hist.clear()  #start the votes again
-                overlay = ("Camera covered or without image", "NOT MONITORING", YELLOW, True)
+            out = monitor.process(frame, now)
+            if out["state"] in ("obstructed", "slow"):
+                overlay = (out["text"], "NOT MONITORING", YELLOW, True)
             else:
-                ##IMPROVEMENT: Lighting normalization
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                rgb_normalized = cv2.normalize(rgb, None, 0, 255, cv2.NORM_MINMAX)
-                label = model.predict(image=rgb_normalized)["label"]
-
-                violence = is_alert_label(label, alert_names)
-                hist.append(1 if violence else 0)
-                votes = sum(hist)
-                triggered = votes >= 8  #minimum of 8 votes of violence in 12 frames (minimo de 8 votos de violência em 12 frames)
-
-                status = "POSSIBLE VIOLENCE - CHECK" if triggered else "No alert"
-                overlay = (f"Pred: {label_name(label)}",
-                           f"{status}  (votes {votes}/{len(hist)})",
-                           RED if triggered or violence else GREEN, triggered)
+                status = "POSSIBLE VIOLENCE - CHECK" if out["triggered"] else "No alert"
+                overlay = (out["text"], f"{status}  (votes {out['votes']}/{len(monitor.hist)})",
+                           RED if out["triggered"] or out["violence"] else GREEN,
+                           out["triggered"])
 
             if recorder is not None:
                 recorder.write(frame, now, lambda image: draw_overlay(image, *overlay))
 
-            draw_overlay(frame, *overlay)
-            cv2.imshow("Violence Detection", frame)
-            if cv2.waitKey(1) & 0xFF == ord('q'):
+            shown = frame if args.show_original else anonymize(frame)
+            draw_overlay(shown, *overlay)
+            cv2.imshow(WINDOW, shown)
+            if cv2.waitKey(1) & 0xFF == ord('q') or window_closed():
                 break
+
+    except KeyboardInterrupt:
+        pass  #ctrl+c
 
     finally:
         cap.release()
+        print("CAMERA OFF")
         if recorder is not None:
             recorder.close()
         cv2.destroyAllWindows()

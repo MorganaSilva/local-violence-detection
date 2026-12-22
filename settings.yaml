@@ -2,7 +2,7 @@ model-settings:
   #prediction-threshold: 0.23 #minimum confidence (0 to 1) (confiança mínima (0 a 1))
   prediction-threshold: 0.225 #CALIBRATED THRESHOLD
   model-name: 'ViT-B/32'
-  device: 'cpu' #switch to 'cuda' if you have GPU (troque para 'cuda' se tiver GPU)
+  device: 'auto' #uses the GPU if there is one, or set 'cpu', 'cuda', 'mps' (usa a GPU se tiver)
 
 ##If there are many false positives: increase to 0.23
 ##If there are many false negatives: decrease to 0.22
@@ -17,10 +17,19 @@ label-settings:
   alert-labels:
     - "Violence"
 
+detector-settings:
+  #'movement' = trained model (train.py), 'labels' = compares each frame with the labels above
+  detector: 'movement'
+  movement-model: './data/bus-violence/movement.npz'
+  #too many false alerts: increase to 0.8 / missing fights: decrease to 0.6
+  movement-threshold: 0.7
+
 camera-settings:
   #below this contrast the camera is treated as covered (abaixo disso, câmera coberta)
   #measured: covered lens up to 0.5, real scenes from 16
   min-contrast: 5
+  #turns the camera off by itself after this time, 0 = no limit (desliga a câmera sozinha)
+  max-minutes: 30
 
 recording-settings:
   directory: './recordings'
