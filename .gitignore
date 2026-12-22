@@ -3,3 +3,4 @@ __pycache__/*
 train_classifier.py
 recordings/
 ._*
+data/

@@ -101,7 +101,9 @@ print('Prediction:', result['label'], '| Confidence:', result['confidence'])
 
 Here is an example of the system running in **real time** using a **Logitech C922 webcam**, operating at **1280x720 and 15 FPS**.
 
-![Example GIF](./results/teste2.gif)
+![Example GIF](./results/example.gif)
+
+The image was pixelated for privacy. Test images and videos are not included in this repository; keep yours in `data/`, which is ignored by Git.
 
 The system includes **temporal smoothing**, which checks multiple frames (default: 12) before triggering an alert, reducing false positives in live scenarios.
 
