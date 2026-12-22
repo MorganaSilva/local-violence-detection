@@ -128,7 +128,7 @@ class Monitoring(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.path = Path(tmp.name) / "movement.npz"
-        np.savez(self.path, mean=[0, 0], scale=[1, 1], weights=[100, 0], bias=-5, fps=10, frames=5)
+        np.savez(self.path, mean=[0] * 3, scale=[1] * 3, weights=[100, 0, 0], bias=-5, fps=10, frames=5)
 
     def movement(self):
         return Monitor(FakeEncoder(), options("movement", self.path))
@@ -295,6 +295,13 @@ class Training(unittest.TestCase):
         still = np.tile(np.random.default_rng(0).normal(size=512), (10, 1))
         np.testing.assert_allclose(movement(still), 0, atol=1e-12)
         self.assertGreater(movement(still + np.eye(10, 512)).sum(), 0)
+
+    def test_repeated_images_do_not_hide_the_movement(self):
+        #same walk, once with a new image per frame and once with each image twice
+        walk = np.random.default_rng(0).normal(size=(40, 64)).cumsum(0)
+        normal, repeated = walk[:20], np.repeat(walk[:20:2], 2, axis=0)
+        ratio = movement(repeated)[64:].sum() / movement(normal)[64:].sum()
+        self.assertAlmostEqual(ratio, 1, delta=0.2)
 
     def test_camera_is_never_used_to_score_itself(self):
         #camera "b" has the labels swapped: training on it would hide the mistake

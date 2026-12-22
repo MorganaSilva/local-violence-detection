@@ -93,9 +93,9 @@ Results on 1,400 clips, each camera tested by a model that never saw it:
 | | AUC (0.5 = chance) | Violent clips detected |
 |---|---|---|
 | Current CLIP labels | 0.54 (official test split) | 0 of 140 |
-| Movement classifier | 0.76 to 0.86 | 8% to 52%, with 5% false alerts |
+| Movement classifier | 0.74 to 0.83 | 11% to 41%, with 5% false alerts |
 
-It still gives **many false alerts**: in a 59 s video of a fire, with people running and no fight, it alerted 2 to 6 times, depending on which frames were analysed. The score is shown on the screen, and `movement-threshold` changes how sensitive it is.
+It still gives **many false alerts**: in a 59 s video of a fire, with people running and no fight, it alerted 3 to 6 times, depending on which frames were analysed. The score is shown on the screen, and `movement-threshold` changes how sensitive it is.
 
 ---
 

@@ -50,7 +50,9 @@ def prepare(frame: np.ndarray) -> np.ndarray:
 
 def movement(clip: np.ndarray) -> np.ndarray:
     #how much the scene changes, without what it looks like (room, clothes...)
-    return np.concatenate([clip.std(0), np.abs(np.diff(clip, axis=0)).mean(0)])
+    #compares with 2 and 4 frames before: some cameras repeat images, and then the neighbor is equal
+    changes = [np.abs(clip[gap:] - clip[:-gap]).mean(0) for gap in (2, 4)]
+    return np.concatenate([clip.std(0), *changes])
 
 
 class LabelDetector:
