@@ -3,6 +3,7 @@
 
 - [Introduction](#introduction)
 - [How to Run](#howtorun)
+- [Privacy](#privacy)
 - [Results](#results)
 - [Further Work](#work)
 
@@ -49,13 +50,18 @@ python webcam.py
 
 Optional arguments:
 - `--camera`: Camera index (default is `0` if you have only one camera).  
-- `--binary-settings`: Use this flag if `settings.yaml` is configured for two labels only (`violence` / `non-violence`). Example:
+- `--record`: Save **anonymised** video to `./recordings`. See [Privacy](#privacy).
 ```bash
-python webcam.py --binary-settings
+python webcam.py --record
 ```
-- `--record`: Path to save the processed video. Example:
+
+Which labels raise an alert is set by `alert-labels` in `settings.yaml`. The old `--binary-settings` flag is still accepted but no longer needed.
+
+If the lens is covered or there is no image, the screen shows **NOT MONITORING** instead of a prediction.
+
+### Tests
 ```bash
-python webcam.py --record ./output.mp4
+python -m unittest discover tests
 ```
 
 ---
@@ -74,6 +80,18 @@ image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 result = model.predict(image=image)
 print('Prediction:', result['label'], '| Confidence:', result['confidence'])
 ```
+
+---
+
+<a name="privacy"/>
+
+# Privacy
+
+- Nothing is saved unless you use `--record`. The live window shows the original image.
+- Recordings have the **whole frame** pixelated, not only detected faces, because a missed face would be stored in clear. The original frame is never written to disk.
+- Recordings older than `retention-days` (default: 7) are deleted when the program starts and every hour while it runs. If the program is not running, nothing is deleted.
+- Files are not encrypted, and pixelation reduces but does not eliminate the chance of recognising someone (clothing, place, movement). Treat recordings as personal data under the LGPD.
+- An alert means "possible violence, check". It should not trigger automatic action against anyone.
 
 ---
 

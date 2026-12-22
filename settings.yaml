@@ -12,3 +12,16 @@ label-settings:
     - "Violence: physical fighting, punches, kicks, assault, aggression, brawl, armed conflict, weapon attack, knife attack, gun violence, person holding a knife, person with a weapon, violent struggle, dangerous altercation"
     - "Non-violence: calm, peaceful, normal activity, people talking, safe, neutral, everyday scene, harmless situation, friendly interaction, relaxed atmosphere"
   default-label: "Non-violence: normal scene, no physical aggression, people talking calmly, safe environment"
+
+  #names (text before ":") of the labels that raise an alert (rótulos que geram alerta)
+  alert-labels:
+    - "Violence"
+
+camera-settings:
+  #below this contrast the camera is treated as covered (abaixo disso, câmera coberta)
+  #measured: covered lens up to 0.5, real scenes from 16
+  min-contrast: 5
+
+recording-settings:
+  directory: './recordings'
+  retention-days: 7 #older recordings are deleted automatically (gravações mais antigas são apagadas)
